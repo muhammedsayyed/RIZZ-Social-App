@@ -5,7 +5,10 @@ export interface IComment {
     content: string;
     postId: mongoose.Types.ObjectId;
     userId: mongoose.Types.ObjectId;
+    parentId?: mongoose.Types.ObjectId | null;
+    post_id?: mongoose.Types.ObjectId;
+    parent_id?: mongoose.Types.ObjectId | null;
+    replies?: IComment[];
     createdAt?: Date;
     updatedAt?: Date;
 }
-

@@ -7,19 +7,35 @@ import * as validators from "./comment.validation";
 
 const router = Router({ strict: true, caseSensitive: true });
 
-// 1. Create Comment on a Post
+// 1. Create Comment on a Post (or reply with parent_id/parentId in body)
 router.post("/:postId",
     authenticationMiddleware.authentication(),
     validation(validators.createComment),
     responseFormatter(
         async (req: IAuthRequest, res: Response, next: NextFunction): Promise<IResponse> => {
-            const data = await commentService.createComment(req.user, req.validate.params.postId, req.validate.body);
+            const data = await commentService.createComment(req.user, req.validate.params?.postId, req.validate.body);
             return { data, status: 201 };
         }
     )
 );
 
-// 2. Get All Comments for a Post
+// Create Comment with post_id in body
+router.post("/",
+    authenticationMiddleware.authentication(),
+    validation(validators.createComment),
+    responseFormatter(
+        async (req: IAuthRequest, res: Response, next: NextFunction): Promise<IResponse> => {
+            const data = await commentService.createComment(
+                req.user,
+                req.validate.body?.postId || req.validate.body?.post_id,
+                req.validate.body
+            );
+            return { data, status: 201 };
+        }
+    )
+);
+
+// 2. Get All Main Comments for a Post (with nested replies)
 router.get("/post/:postId",
     authenticationMiddleware.authentication(),
     validation(validators.getPostComments),
@@ -55,7 +71,7 @@ router.patch("/:commentId",
     )
 );
 
-// 5. Delete Comment (comment owner or post owner)
+// 5. Delete Comment and cascade delete replies (comment owner or post owner)
 router.delete("/:commentId",
     authenticationMiddleware.authentication(),
     validation(validators.deleteComment),
@@ -68,4 +84,3 @@ router.delete("/:commentId",
 );
 
 export default router;
-

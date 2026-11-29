@@ -21,7 +21,7 @@ const notificationSchema = new mongoose.Schema<INotification>(
             type: mongoose.Schema.Types.ObjectId,
             required: false,
         },
-        is_read: {
+        is_seen: {
             type: Boolean,
             default: false,
         },
@@ -42,8 +42,8 @@ notificationSchema.virtual("notification_id").get(function () {
     return this._id;
 });
 
-export const NotificationModel =
-    mongoose.models.Notification ||
+export const NotificationModel: mongoose.Model<INotification> =
+    (mongoose.models.Notification as mongoose.Model<INotification>) ||
     mongoose.model<INotification>("Notification", notificationSchema);
 
 export type HNotification = HydratedDocument<INotification>;

@@ -7,6 +7,6 @@ export interface INotification {
     sender_id: mongoose.Types.ObjectId;
     type: string;
     target_id?: mongoose.Types.ObjectId;
-    is_read: boolean;
+    is_seen?: boolean;
     created_at?: Date;
 }

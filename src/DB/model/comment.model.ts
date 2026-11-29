@@ -17,10 +17,25 @@ const commentSchema = new mongoose.Schema<IComment>({
         ref: "User",
         required: true,
     },
+    parentId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Comment",
+        default: null,
+    },
 }, {
     timestamps: true,
     strict: true,
     strictQuery: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+});
+
+commentSchema.virtual("post_id").get(function () {
+    return this.postId;
+});
+
+commentSchema.virtual("parent_id").get(function () {
+    return this.parentId;
 });
 
 export const CommentModel = mongoose.models.Comment || mongoose.model<IComment>("Comment", commentSchema);
