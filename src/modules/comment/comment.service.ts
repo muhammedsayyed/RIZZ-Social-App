@@ -25,66 +25,49 @@ export class CommentService {
         } = { content: "" }
     ) {
         const parentId = data.parentId || data.parent_id || null;
-        let targetPostId = postIdParam || data.postId || data.post_id;
+        let postId = postIdParam || data.postId || data.post_id;
+        let recipientId: mongoose.Types.ObjectId | null = null;
+        let notifType = "COMMENT";
 
         if (parentId) {
+            // Replying to an existing comment
             const parentComment = await this.commentRepository.findById({
                 id: new mongoose.Types.ObjectId(parentId),
                 options: { lean: false },
             });
             if (!parentComment) throw new NotfoundException("Parent comment not found");
 
-            targetPostId = parentComment.postId.toString();
+            postId = parentComment.postId.toString();
+            recipientId = parentComment.userId;
+            notifType = "REPLY";
+        } else {
+            // Main comment on a post
+            if (!postId) throw new BadRequestException("Post ID is required");
 
-            const comment = await this.commentRepository.createOne({
-                data: {
-                    content: data.content,
-                    postId: parentComment.postId,
-                    userId: user._id,
-                    parentId: parentComment._id,
-                },
+            const post = await this.postRepository.findById({
+                id: new mongoose.Types.ObjectId(postId),
+                options: { lean: false },
             });
+            if (!post) throw new NotfoundException("Post not found");
 
-            // Automatically notify parent comment owner if commenter is not the owner
-            if (user._id.toString() !== parentComment.userId.toString()) {
-                await NotificationModel.create({
-                    recipient_id: parentComment.userId,
-                    sender_id: user._id,
-                    type: "REPLY",
-                    target_id: comment._id,
-                    is_seen: false,
-                    created_at: new Date(),
-                });
-            }
-
-            return comment;
+            recipientId = post.userId;
         }
-
-        if (!targetPostId) {
-            throw new BadRequestException("Post ID is required");
-        }
-
-        const post = await this.postRepository.findById({
-            id: new mongoose.Types.ObjectId(targetPostId),
-            options: { lean: false },
-        });
-        if (!post) throw new NotfoundException("Post not found");
 
         const comment = await this.commentRepository.createOne({
             data: {
                 content: data.content,
-                postId: post._id,
+                postId: new mongoose.Types.ObjectId(postId),
                 userId: user._id,
-                parentId: null,
+                parentId: parentId ? new mongoose.Types.ObjectId(parentId) : null,
             },
         });
 
-        // Automatically notify post owner if commenter is not the post owner
-        if (user._id.toString() !== post.userId.toString()) {
+        // Notify owner if commenter is not the owner
+        if (recipientId && user._id.toString() !== recipientId.toString()) {
             await NotificationModel.create({
-                recipient_id: post.userId,
+                recipient_id: recipientId,
                 sender_id: user._id,
-                type: "COMMENT",
+                type: notifType,
                 target_id: comment._id,
                 is_seen: false,
                 created_at: new Date(),
@@ -101,7 +84,7 @@ export class CommentService {
         });
         if (!post) throw new NotfoundException("Post not found");
 
-        // Fetch main comments where parentId is null
+        // Fetch main comments (parentId is null)
         const mainComments = await this.commentRepository.find({
             filter: {
                 postId: post._id,
@@ -109,19 +92,17 @@ export class CommentService {
             },
         });
 
-        // Fetch nested replies where parentId = comment.id
-        const commentsWithReplies = await Promise.all(
-            mainComments.map(async (comment) => {
-                const replies = await this.commentRepository.find({
-                    filter: { parentId: comment._id },
-                });
-                const commentObj = comment.toObject ? comment.toObject() : comment;
-                return {
-                    ...commentObj,
-                    replies,
-                };
-            })
-        );
+        // Attach nested replies to each main comment
+        const commentsWithReplies = [];
+        for (const comment of mainComments) {
+            const replies = await this.commentRepository.find({
+                filter: { parentId: comment._id },
+            });
+            commentsWithReplies.push({
+                ...comment.toObject(),
+                replies,
+            });
+        }
 
         return commentsWithReplies;
     }
@@ -136,9 +117,9 @@ export class CommentService {
         const replies = await this.commentRepository.find({
             filter: { parentId: comment._id },
         });
-        const commentObj = comment.toObject ? comment.toObject() : comment;
+
         return {
-            ...commentObj,
+            ...comment.toObject(),
             replies,
         };
     }
@@ -169,9 +150,8 @@ export class CommentService {
         });
         if (!comment) throw new NotfoundException("Comment not found");
 
+        // Check if user is comment owner or post owner
         const isCommentOwner = comment.userId.toString() === user._id.toString();
-
-        // If not comment owner, check if user is the post owner
         if (!isCommentOwner) {
             const post = await this.postRepository.findById({
                 id: comment.postId,
@@ -183,29 +163,22 @@ export class CommentService {
             }
         }
 
-        // Fetch replies to cascade delete
+        // Find replies to delete along with comment
         const replies = await this.commentRepository.find({
             filter: { parentId: comment._id },
         });
-        const replyIds = replies.map((r) => r._id);
-        const allDeletedIds = [comment._id, ...replyIds];
+        const allDeletedIds = [comment._id, ...replies.map((r) => r._id)];
 
-        // Cascade delete replies
-        if (replyIds.length > 0) {
-            await this.commentRepository.deleteMany({
-                filter: { parentId: comment._id },
-            });
-        }
-
-        // Delete the main comment
+        // Cascade delete replies and main comment
+        await this.commentRepository.deleteMany({ filter: { parentId: comment._id } });
         await this.commentRepository.findByIdAndDelete({ id: comment._id });
 
-        // Automatically delete notifications when the original comment is deleted
+        // Delete notifications linked to deleted comments
         await NotificationModel.deleteMany({
             target_id: { $in: allDeletedIds },
         });
 
-        return { message: "Comment and replies deleted successfully" };
+        return { message: "Comment deleted successfully" };
     }
 }
 
