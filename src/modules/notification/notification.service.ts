@@ -10,10 +10,10 @@ export class NotificationService {
         this.notificationRepository = new NotificationRepository();
     }
 
-    // Fetch user notifications and count unseen notifications (is_seen = false)
+    // Fetch active notifications and count unseen notifications (is_seen = false)
     async getUserNotifications(user: HydratedDocument<IUser>) {
         const notifications = await this.notificationRepository.find({
-            filter: { recipient_id: user._id },
+            filter: { recipient_id: user._id, deleted_at: null },
             options: { sort: { created_at: -1 } },
         });
 
@@ -21,6 +21,7 @@ export class NotificationService {
             filter: {
                 recipient_id: user._id,
                 is_seen: false,
+                deleted_at: null,
             },
         });
 
@@ -38,7 +39,7 @@ export class NotificationService {
             options: { lean: false },
         });
 
-        if (!notification) {
+        if (!notification || notification.deleted_at) {
             throw new NotfoundException("Notification not found");
         }
 
@@ -54,35 +55,34 @@ export class NotificationService {
         return updated;
     }
 
-    // Mark all notifications as seen at once (is_seen = true)
+    // Mark all active notifications as seen at once (is_seen = true)
     async markAllAsSeen(user: HydratedDocument<IUser>) {
         await this.notificationRepository.updateMany({
-            filter: { recipient_id: user._id, is_seen: false },
+            filter: { recipient_id: user._id, is_seen: false, deleted_at: null },
             update: { $set: { is_seen: true } },
         });
 
         return { message: "All notifications marked as seen" };
     }
 
-    // Allow user to manually delete notifications
+    // Allow notification owner to manually soft delete notification
     async deleteNotification(user: HydratedDocument<IUser>, notificationId: string) {
         const notification = await this.notificationRepository.findById({
             id: new mongoose.Types.ObjectId(notificationId),
             options: { lean: false },
         });
 
-        if (!notification) {
+        if (!notification || notification.deleted_at) {
             throw new NotfoundException("Notification not found");
         }
 
-        const isRecipient = notification.recipient_id.toString() === user._id.toString();
-        const isSender = notification.sender_id.toString() === user._id.toString();
-        if (!isRecipient && !isSender) {
+        if (notification.recipient_id.toString() !== user._id.toString()) {
             throw new ForbiddenException("You are not authorized to delete this notification");
         }
 
-        await this.notificationRepository.findByIdAndDelete({
+        await this.notificationRepository.findByIdAndUpdate({
             id: notification._id,
+            update: { $set: { deleted_at: new Date() } },
         });
 
         return { message: "Notification deleted successfully" };

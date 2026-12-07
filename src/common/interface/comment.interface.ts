@@ -9,6 +9,7 @@ export interface IComment {
     post_id?: mongoose.Types.ObjectId;
     parent_id?: mongoose.Types.ObjectId | null;
     replies?: IComment[];
+    deleted_at?: Date | null;
     createdAt?: Date;
     updatedAt?: Date;
 }

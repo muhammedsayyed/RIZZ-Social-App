@@ -25,6 +25,10 @@ const notificationSchema = new mongoose.Schema<INotification>(
             type: Boolean,
             default: false,
         },
+        deleted_at: {
+            type: Date,
+            default: null,
+        },
         created_at: {
             type: Date,
             default: Date.now,
@@ -40,6 +44,19 @@ const notificationSchema = new mongoose.Schema<INotification>(
 
 notificationSchema.virtual("notification_id").get(function () {
     return this._id;
+});
+
+// Filter out soft-deleted notifications from active queries and unread counts
+notificationSchema.pre(["find", "findOne", "findOneAndUpdate", "countDocuments", "updateMany"], function () {
+    if (this.getFilter().deleted_at === undefined) {
+        this.where({ deleted_at: null });
+    }
+});
+
+notificationSchema.pre("updateOne", { query: true, document: false }, function () {
+    if (this.getFilter().deleted_at === undefined) {
+        this.where({ deleted_at: null });
+    }
 });
 
 export const NotificationModel: mongoose.Model<INotification> =

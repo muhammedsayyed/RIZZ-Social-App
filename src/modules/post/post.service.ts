@@ -15,6 +15,7 @@ export class PostService {
             data: {
                 content: data.content,
                 userId: user._id,
+                deleted_at: null,
             },
         });
         return post;
@@ -22,7 +23,7 @@ export class PostService {
 
     async getAllPosts(user: HydratedDocument<IUser>) {
         const posts = await this.postRepository.find({
-            filter: { userId: user._id },
+            filter: { userId: user._id, deleted_at: null },
         });
         return posts;
     }
@@ -32,7 +33,7 @@ export class PostService {
             id: new mongoose.Types.ObjectId(postId),
             options: { lean: false },
         });
-        if (!post) throw new NotfoundException("Post not found");
+        if (!post || post.deleted_at) throw new NotfoundException("Post not found");
         return post;
     }
 
@@ -41,7 +42,7 @@ export class PostService {
             id: new mongoose.Types.ObjectId(postId),
             options: { lean: false },
         });
-        if (!post) throw new NotfoundException("Post not found");
+        if (!post || post.deleted_at) throw new NotfoundException("Post not found");
 
         // Only the post owner can update
         if (post.userId.toString() !== user._id.toString()) {
@@ -60,14 +61,18 @@ export class PostService {
             id: new mongoose.Types.ObjectId(postId),
             options: { lean: false },
         });
-        if (!post) throw new NotfoundException("Post not found");
+        if (!post || post.deleted_at) throw new NotfoundException("Post not found");
 
         // Only the post owner can delete
         if (post.userId.toString() !== user._id.toString()) {
             throw new ForbiddenException("Only the post owner can delete this post");
         }
 
-        await this.postRepository.findByIdAndDelete({ id: post._id });
+        // Soft delete post (triggers hook to hide comments, replies, and notifications)
+        await this.postRepository.findByIdAndUpdate({
+            id: post._id,
+            update: { $set: { deleted_at: new Date() } },
+        });
         return { message: "Post deleted successfully" };
     }
 }
