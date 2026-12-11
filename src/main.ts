@@ -4,9 +4,11 @@ import { authenticationController, userController, postController, commentContro
 import { globalErrorHandling } from './middleware'
 import { PORT } from './config'
 import { bootstrapDB } from './DB/connection.db'
+import { graphqlMiddleware } from './graphql/server'
 const app: express.Application = express();
 
 app.use(cors(),express.json())
+app.use('/graphql', graphqlMiddleware)
 bootstrapDB(app,PORT)
 
 app.all("/", async (req: express.Request, res: express.Response, next: express.NextFunction): Promise<express.Response> => {

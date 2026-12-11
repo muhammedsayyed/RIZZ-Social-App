@@ -25,3 +25,9 @@ export const APP_EMAIL:string = process.env.APP_EMAIL as string
 export const APP_PASSWORD:string = process.env.APP_PASSWORD as string
 export const APP_NAME:string = process.env.APP_NAME as string
 
+export const CORS_ORIGIN:string = process.env.CORS_ORIGIN ?? ""
+export const ALLOWED_ORIGINS:string[] = CORS_ORIGIN
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+
